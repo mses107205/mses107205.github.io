@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>APCS o711 裝飲料 - 互動模擬器</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .container { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 600px; width: 100%; }
+        .input-group { margin-bottom: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        label { font-size: 14px; color: #555; }
+        input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        button { background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px; }
+        button:hover { background: #219150; }
+        
+        /* 杯子視覺化 */
+        #vessel-container { margin: 30px auto; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; position: relative; border-bottom: 4px solid #333; width: 250px; }
+        .vessel-part { border: 2px solid #333; border-bottom: none; position: relative; overflow: hidden; background: rgba(255,255,255,0.5); }
+        .water { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(52, 152, 219, 0.7); transition: height 0.5s ease; }
+        
+        .stats { margin-top: 20px; padding: 15px; background: #e8f4fd; border-radius: 8px; }
+        .max-highlight { color: #e74c3c; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>APCS o711 裝飲料模擬器</h2>
+    <p>根據來源題目設定，由兩個長方體組成杯子 [1]。</p>
+    
+    <div class="input-group">
+        <div><label>下層邊長 (w1)</label><input type="number" id="w1" value="10"></div>
+        <div><label>下層高度 (h1)</label><input type="number" id="h1" value="10"></div>
+        <div><label>上層邊長 (w2)</label><input type="number" id="w2" value="5"></div>
+        <div><label>上層高度 (h2)</label><input type="number" id="h2" value="10"></div>
+    </div>
+    
+    <div style="border-top: 1px solid #eee; padding-top: 15px;">
+        <label>倒入體積 (v cm³)</label>
+        <input type="number" id="volume-input" value="100">
+        <button onclick="pourWater()">倒入飲料</button>
+        <button onclick="resetSim()" style="background: #95a5a6; margin-top: 5px;">重新開始</button>
+    </div>
+
+    <!-- 杯子視覺呈現 -->
+    <div id="vessel-container">
+        <div id="top-part" class="vessel-part">
+            <div id="water-top" class="water"></div>
+        </div>
+        <div id="bottom-part" class="vessel-part">
+            <div id="water-bottom" class="water"></div>
+        </div>
+    </div>
+
+    <div class="stats" id="stats-panel">
+        <div>當前總水位：<span id="curr-h">0</span> cm</div>
+        <div>本次上升量：<span id="last-inc">0</span> cm</div>
+        <div>最大上升紀錄：<span id="max-inc" class="max-highlight">0</span> cm</div>
+    </div>
+</div>
+
+<script>
+    let currentTotalVolume = 0;
+    let currentHeight = 0;
+    let maxIncrease = 0;
+
+    function pourWater() {
+        // 取得輸入值
+        const w1 = parseFloat(document.getElementById('w1').value);
+        const h1 = parseFloat(document.getElementById('h1').value);
+        const w2 = parseFloat(document.getElementById('w2').value);
+        const h2 = parseFloat(document.getElementById('h2').value);
+        const v = parseFloat(document.getElementById('volume-input').value);
+
+        if (isNaN(v) || v <= 0) return;
+
+        const area1 = w1 * w1;
+        const area2 = w2 * w2;
+        const vol1_max = area1 * h1;
+        const vol2_max = area2 * h2;
+        const total_cap = vol1_max + vol2_max;
+
+        const oldHeight = currentHeight;
+        
+        // 更新體積 (不超過總容量)
+        currentTotalVolume = Math.min(currentTotalVolume + v, total_cap);
+
+        // 計算新高度
+        let newHeight = 0;
+        if (currentTotalVolume <= vol1_max) {
+            newHeight = currentTotalVolume / area1;
+        } else {
+            newHeight = h1 + (currentTotalVolume - vol1_max) / area2;
+        }
+
+        const increase = newHeight - oldHeight;
+        currentHeight = newHeight;
+        if (increase > maxIncrease) maxIncrease = increase;
+
+        updateUI(w1, h1, w2, h2, increase);
+    }
+
+    function updateUI(w1, h1, w2, h2, lastInc) {
+        // 比例尺 (將高度轉換為像素)
+        const scale = 10; 
+        const bottomPart = document.getElementById('bottom-part');
+        const topPart = document.getElementById('top-part');
+        
+        bottomPart.style.width = (w1 * scale) + 'px';
+        bottomPart.style.height = (h1 * scale) + 'px';
+        topPart.style.width = (w2 * scale) + 'px';
+        topPart.style.height = (h2 * scale) + 'px';
+
+        // 水位顯示邏輯
+        const waterBottom = document.getElementById('water-bottom');
+        const waterTop = document.getElementById('water-top');
+
+        if (currentHeight <= h1) {
+            waterBottom.style.height = (currentHeight * scale) + 'px';
+            waterTop.style.height = '0px';
+        } else {
+            waterBottom.style.height = (h1 * scale) + 'px';
+            waterTop.style.height = ((currentHeight - h1) * scale) + 'px';
+        }
+
+        document.getElementById('curr-h').innerText = currentHeight.toFixed(2);
+        document.getElementById('last-inc').innerText = lastInc.toFixed(2);
+        document.getElementById('max-inc').innerText = maxIncrease.toFixed(2);
+    }
+
+    function resetSim() {
+        currentTotalVolume = 0;
+        currentHeight = 0;
+        maxIncrease = 0;
+        document.getElementById('water-bottom').style.height = '0px';
+        document.getElementById('water-top').style.height = '0px';
+        document.getElementById('curr-h').innerText = '0';
+        document.getElementById('last-inc').innerText = '0';
+        document.getElementById('max-inc').innerText = '0';
+    }
+
+    // 初始化顯示
+    window.onload = () => updateUI(10, 10, 5, 10, 0);
+</script>
+
+</body>
+</html>
